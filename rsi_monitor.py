@@ -2,28 +2,28 @@
 import os
 import json
 import time
-import threading
 import urllib.request
 import urllib.parse
 import urllib.error
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 TABDEAL_API = "https://api1.tabdeal.org/r/fapi/v1/exchangeInfo"
-OKX_INSTRUMENTS = "https://www.okx.com/api/v5/public/instruments?instType=SWAP"
-OKX_CANDLES = "https://www.okx.com/api/v5/market/candles"
+OKX_BASE = "https://www.okx.com"
+GATE_BASE = "https://api.gateio.ws/api/v4"
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 CHANNEL_ID = os.environ["CHANNEL_ID"]
 
 STATE_FILE = "rsi_state.json"
-
 RSI_PERIOD = 14
-RSI_LIMIT = 100
+CANDLE_LIMIT = 100
 OVERBOUGHT = 70
 OVERSOLD = 30
 
 MAX_WORKERS = 2
-REQUEST_INTERVAL = 0.15
+REQUEST_INTERVAL = 0.20
+MAX_RETRIES = 4
 
 _request_lock = threading.Lock()
 _next_request_time = 0.0
@@ -31,59 +31,55 @@ _next_request_time = 0.0
 
 def wait_for_request_slot():
     global _next_request_time
-
     with _request_lock:
         now = time.monotonic()
-        wait = max(0, _next_request_time - now)
-
+        wait = max(0.0, _next_request_time - now)
         if wait:
             time.sleep(wait)
-
         _next_request_time = time.monotonic() + REQUEST_INTERVAL
 
 
 def get_json(url):
-    for attempt in range(4):
-        wait_for_request_slot()
-
-        request = urllib.request.Request(
-            url,
-            headers={"User-Agent": "Mozilla/5.0"}
-        )
-
+    for attempt in range(MAX_RETRIES):
         try:
+            wait_for_request_slot()
+            request = urllib.request.Request(
+                url,
+                headers={
+                    "User-Agent": "Mozilla/5.0",
+                    "Accept": "application/json"
+                }
+            )
             with urllib.request.urlopen(request, timeout=30) as response:
                 return json.loads(response.read().decode("utf-8"))
 
         except urllib.error.HTTPError as error:
-            if error.code == 429 or error.code >= 500:
-                if attempt < 3:
-                    delay = 2 ** (attempt + 1)
-                    print(
-                        "HTTP {}. Retrying in {} seconds: {}".format(
-                            error.code, delay, url
-                        )
-                    )
-                    time.sleep(delay)
-                    continue
+            retryable = error.code == 429 or 500 <= error.code < 600
+            if not retryable or attempt == MAX_RETRIES - 1:
+                raise
+            time.sleep(2 ** (attempt + 1))
 
-            raise
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+            if attempt == MAX_RETRIES - 1:
+                raise
+            time.sleep(2 ** (attempt + 1))
 
-    raise RuntimeError("Request failed after retries: " + url)
+    raise RuntimeError("Request failed")
+
+
+def build_url(base, path, params=None):
+    query = urllib.parse.urlencode(params or {})
+    return base + path + ("?" + query if query else "")
 
 
 def send_telegram(message):
-    url = "https://api.telegram.org/bot{}/sendMessage".format(
-        BOT_TOKEN
-    )
-
+    url = "https://api.telegram.org/bot{}/sendMessage".format(BOT_TOKEN)
     data = urllib.parse.urlencode({
         "chat_id": CHANNEL_ID,
         "text": message
     }).encode("utf-8")
 
     request = urllib.request.Request(url, data=data)
-
     with urllib.request.urlopen(request, timeout=30) as response:
         result = json.loads(response.read().decode("utf-8"))
 
@@ -94,25 +90,50 @@ def send_telegram(message):
 def get_tabdeal_symbols():
     data = get_json(TABDEAL_API)
 
-    return sorted({
+    symbols = sorted({
         item["symbol"]
         for item in data["symbols"]
         if item.get("status") == "TRADING"
     })
 
+    if not symbols:
+        raise RuntimeError("No active Tabdeal symbols received")
+
+    return symbols
+
 
 def get_okx_symbols():
-    data = get_json(OKX_INSTRUMENTS)
+    url = build_url(
+        OKX_BASE,
+        "/api/v5/public/instruments",
+        {"instType": "SWAP"}
+    )
+    data = get_json(url)
 
     if data.get("code") != "0":
-        raise RuntimeError("OKX instruments error: " + str(data))
+        raise RuntimeError("OKX instruments error: {}".format(data))
 
     return {
         item["instId"]
-        for item in data["data"]
+        for item in data.get("data", [])
         if item.get("state") == "live"
         and item.get("settleCcy") == "USDT"
         and item.get("ctType") == "linear"
+    }
+
+
+def get_gate_symbols():
+    url = build_url(GATE_BASE, "/futures/usdt/contracts")
+    data = get_json(url)
+
+    if not isinstance(data, list):
+        raise RuntimeError("Unexpected Gate.io contracts response")
+
+    return {
+        item["name"]
+        for item in data
+        if item.get("name", "").endswith("_USDT")
+        and not item.get("in_delisting", False)
     }
 
 
@@ -125,8 +146,8 @@ def calculate_rsi(closes):
         for i in range(1, len(closes))
     ]
 
-    gains = [max(change, 0) for change in changes]
-    losses = [max(-change, 0) for change in changes]
+    gains = [max(change, 0.0) for change in changes]
+    losses = [max(-change, 0.0) for change in changes]
 
     avg_gain = sum(gains[:RSI_PERIOD]) / RSI_PERIOD
     avg_loss = sum(losses[:RSI_PERIOD]) / RSI_PERIOD
@@ -144,40 +165,117 @@ def calculate_rsi(closes):
         return 100.0 if avg_gain > 0 else 50.0
 
     rs = avg_gain / avg_loss
-    return 100 - (100 / (1 + rs))
+    return 100.0 - (100.0 / (1.0 + rs))
 
 
-def get_rsi(inst_id):
-    params = urllib.parse.urlencode({
-        "instId": inst_id,
-        "bar": "1H",
-        "limit": str(RSI_LIMIT)
-    })
+def get_okx_closes(inst_id):
+    url = build_url(
+        OKX_BASE,
+        "/api/v5/market/candles",
+        {
+            "instId": inst_id,
+            "bar": "1H",
+            "limit": str(CANDLE_LIMIT)
+        }
+    )
 
-    url = OKX_CANDLES + "?" + params
     result = get_json(url)
 
     if result.get("code") != "0":
-        raise RuntimeError("OKX candles error: " + str(result))
+        raise RuntimeError("OKX candle error: {}".format(result))
 
     candles = result.get("data", [])
 
-    # فقط کندل‌هایی که کاملاً بسته شده‌اند
-    closed_candles = [
+    closed = [
         candle for candle in candles
-        if len(candle) > 8 and candle[8] == "1"
+        if len(candle) >= 9 and candle[8] == "1"
     ]
 
-    # OKX داده‌ها را از جدید به قدیم می‌دهد.
-    # برای محاسبه RSI باید ترتیب زمانی قدیمی به جدید باشد.
-    closed_candles.sort(key=lambda candle: int(candle[0]))
+    closed.sort(key=lambda candle: int(candle[0]))
+    closes = [float(candle[4]) for candle in closed]
 
-    closes = [
-        float(candle[4])
-        for candle in closed_candles
+    if len(closes) < RSI_PERIOD + 1:
+        raise ValueError("Not enough closed OKX candles")
+
+    return closes
+
+
+def get_gate_closes(contract):
+    url = build_url(
+        GATE_BASE,
+        "/futures/usdt/candlesticks",
+        {
+            "contract": contract,
+            "interval": "1h",
+            "limit": str(CANDLE_LIMIT)
+        }
+    )
+
+    candles = get_json(url)
+
+    if not isinstance(candles, list):
+        raise RuntimeError("Unexpected Gate.io candle response")
+
+    now = int(time.time())
+
+    closed = [
+        candle for candle in candles
+        if int(candle["t"]) + 3600 <= now
+        and candle.get("c") is not None
     ]
 
-    return calculate_rsi(closes)
+    closed.sort(key=lambda candle: int(candle["t"]))
+    closes = [float(candle["c"]) for candle in closed]
+
+    if len(closes) < RSI_PERIOD + 1:
+        raise ValueError("Not enough closed Gate.io candles")
+
+    return closes
+
+
+def check_symbol(tabdeal_symbol, okx_symbols, gate_symbols):
+    parts = tabdeal_symbol.split("_")
+
+    if len(parts) != 2 or parts[1] != "USDT":
+        return tabdeal_symbol, None, None, "unsupported"
+
+    base = parts[0]
+    okx_id = base + "-USDT-SWAP"
+    gate_id = tabdeal_symbol
+
+    candidates = []
+
+    if okx_symbols is not None and okx_id in okx_symbols:
+        candidates.append(("OKX", okx_id))
+
+    if gate_symbols is not None and gate_id in gate_symbols:
+        candidates.append(("Gate.io", gate_id))
+
+    errors = []
+
+    for provider, market_id in candidates:
+        try:
+            if provider == "OKX":
+                closes = get_okx_closes(market_id)
+            else:
+                closes = get_gate_closes(market_id)
+
+            rsi = calculate_rsi(closes)
+            return tabdeal_symbol, rsi, provider, None
+
+        except Exception as error:
+            errors.append("{}: {}".format(provider, error))
+
+    if candidates:
+        return tabdeal_symbol, None, None, " | ".join(errors)
+
+    if okx_symbols is None or gate_symbols is None:
+        return (
+            tabdeal_symbol, None, None,
+            "Could not verify exchange coverage"
+        )
+
+    return tabdeal_symbol, None, None, "unsupported"
 
 
 def load_state():
@@ -185,81 +283,106 @@ def load_state():
         return {"zones": {}, "unsupported": []}
 
     with open(STATE_FILE, "r", encoding="utf-8") as file:
-        return json.load(file)
+        state = json.load(file)
+
+    if not isinstance(state, dict):
+        raise RuntimeError("Invalid RSI state file")
+
+    state.setdefault("zones", {})
+    state.setdefault("unsupported", [])
+
+    return state
 
 
 def save_state(state):
-    with open(STATE_FILE, "w", encoding="utf-8") as file:
+    temporary_file = STATE_FILE + ".tmp"
+
+    with open(temporary_file, "w", encoding="utf-8") as file:
         json.dump(state, file, ensure_ascii=False, indent=2)
 
+    os.replace(temporary_file, STATE_FILE)
 
-def split_message(text, limit=3500):
+
+def split_message(message, limit=3500):
     parts = []
     current = ""
 
-    for line in text.split("\n"):
-        if len(current) + len(line) + 1 > limit:
-            if current.strip():
-                parts.append(current)
+    for line in message.split("\n"):
+        addition = line + "\n"
+
+        if current and len(current) + len(addition) > limit:
+            parts.append(current.rstrip())
             current = ""
 
-        current += line + "\n"
+        current += addition
 
     if current.strip():
-        parts.append(current)
+        parts.append(current.rstrip())
 
     return parts
 
 
-def check_symbol(tabdeal_symbol, okx_symbols):
-    parts = tabdeal_symbol.split("_")
-
-    if len(parts) != 2 or parts[1] != "USDT":
-        return tabdeal_symbol, None, "unsupported"
-
-    base = parts[0]
-    inst_id = base + "-USDT-SWAP"
-
-    if inst_id not in okx_symbols:
-        return tabdeal_symbol, None, "unsupported"
-
-    try:
-        rsi = get_rsi(inst_id)
-        return tabdeal_symbol, rsi, None
-
-    except Exception as error:
-        return tabdeal_symbol, None, str(error)
-
-
 def main():
     tabdeal_symbols = get_tabdeal_symbols()
-    okx_symbols = get_okx_symbols()
-
-    if not tabdeal_symbols:
-        raise RuntimeError("No Tabdeal symbols received")
-
     state = load_state()
 
     previous_zones = state.get("zones", {})
     previous_unsupported = set(state.get("unsupported", []))
 
-    new_zones = previous_zones.copy()
-    unsupported = []
+    try:
+        okx_symbols = get_okx_symbols()
+        okx_error = None
+    except Exception as error:
+        okx_symbols = None
+        okx_error = str(error)
+
+    try:
+        gate_symbols = get_gate_symbols()
+        gate_error = None
+    except Exception as error:
+        gate_symbols = None
+        gate_error = str(error)
+
+    if okx_symbols is None and gate_symbols is None:
+        raise RuntimeError(
+            "Both exchange instrument lists failed. "
+            "State was not changed. OKX: {}; Gate.io: {}".format(
+                okx_error, gate_error
+            )
+        )
+
+    current_set = set(tabdeal_symbols)
+
+    new_zones = {
+        symbol: zone
+        for symbol, zone in previous_zones.items()
+        if symbol in current_set
+    }
+
     alerts = []
+    unsupported = []
     errors = []
 
-    success_count = 0
+    provider_counts = {
+        "OKX": 0,
+        "Gate.io": 0
+    }
+
+    checked = 0
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         futures = [
             executor.submit(
-                check_symbol, symbol, okx_symbols
+                check_symbol,
+                symbol,
+                okx_symbols,
+                gate_symbols
             )
             for symbol in tabdeal_symbols
         ]
 
         for future in as_completed(futures):
-            symbol, rsi, error = future.result()
+            symbol, rsi, provider, error = future.result()
 
             if error == "unsupported":
                 unsupported.append(symbol)
@@ -269,7 +392,8 @@ def main():
                 errors.append("{}: {}".format(symbol, error))
                 continue
 
-            success_count += 1
+            checked += 1
+            provider_counts[provider] += 1
 
             if rsi >= OVERBOUGHT:
                 zone = "overbought"
@@ -279,70 +403,79 @@ def main():
                 zone = "neutral"
 
             old_zone = previous_zones.get(symbol, "neutral")
+            new_zones[symbol] = zone
 
             if zone != old_zone:
-                new_zones[symbol] = zone
-
                 if zone == "overbought":
                     alerts.append(
-                        "🔴 {} | RSI: {:.2f} | ورود به ناحیه اشباع خرید".format(
-                            symbol, rsi
+                        "🔴 {} | RSI: {:.2f} | اشباع خرید | {}".format(
+                            symbol, rsi, provider
                         )
                     )
 
                 elif zone == "oversold":
                     alerts.append(
-                        "🟢 {} | RSI: {:.2f} | ورود به ناحیه اشباع فروش".format(
-                            symbol, rsi
+                        "🟢 {} | RSI: {:.2f} | اشباع فروش | {}".format(
+                            symbol, rsi, provider
                         )
                     )
 
-            else:
-                new_zones[symbol] = zone
-
     unsupported = sorted(unsupported)
 
-    state["zones"] = new_zones
-    state["unsupported"] = unsupported
-
     if alerts:
-        message = "📊 هشدار RSI بازارهای اهرم حرفه‌ای تبدیل\n"
-        message += "📡 منبع داده: OKX Futures\n"
-        message += "⏱ تایم‌فریم: 1H | دوره RSI: 14\n\n"
-        message += "\n".join(sorted(alerts))
-
-        for part in split_message(message):
-            send_telegram(part)
-
-    if set(unsupported) != previous_unsupported:
         message = (
-            "📋 گزارش پشتیبانی نمادها در OKX Futures\n\n"
-            "تعداد بازارهای تبدیل: {}\n"
-            "دریافت موفق RSI: {}\n"
-            "غیرقابل پشتیبانی در OKX: {}\n"
-        ).format(
-            len(tabdeal_symbols),
-            success_count,
-            len(unsupported)
+            "📊 هشدار RSI بازارهای اهرم حرفه‌ای تبدیل\n"
+            "⏱ تایم‌فریم: 1H | دوره RSI: 14\n\n"
+            + "\n".join(sorted(alerts))
         )
 
-        if unsupported:
-            message += "\nنمادهای پشتیبانی‌نشده:\n"
-            message += "\n".join(unsupported)
-
         for part in split_message(message):
             send_telegram(part)
 
-    # خطاهای موقت در گزارش اجرا ثبت می‌شوند،
-    # اما وضعیت قبلی RSI این نمادها حفظ می‌شود.
+    # خطاهای موقت نباید باعث ثبت اشتباه نماد به‌عنوان بدون پوشش شوند.
+    if not errors:
+        state["unsupported"] = unsupported
+
+        if set(unsupported) != previous_unsupported:
+            message = (
+                "📋 گزارش پوشش بازارهای اهرم حرفه‌ای تبدیل\n\n"
+                "کل بازارهای فعال: {}\n"
+                "بررسی موفق: {}\n"
+                "از OKX: {}\n"
+                "از Gate.io: {}\n"
+                "بدون پوشش: {}\n"
+            ).format(
+                len(tabdeal_symbols),
+                checked,
+                provider_counts["OKX"],
+                provider_counts["Gate.io"],
+                len(unsupported)
+            )
+
+            if unsupported:
+                message += "\nنمادهای بدون پوشش:\n"
+                message += "\n".join(unsupported)
+
+            for part in split_message(message):
+                send_telegram(part)
+
+    state["zones"] = new_zones
     save_state(state)
 
     print("RSI monitoring completed.")
     print("Total Tabdeal symbols:", len(tabdeal_symbols))
-    print("Successful RSI checks:", success_count)
+    print("Successfully checked:", checked)
+    print("OKX:", provider_counts["OKX"])
+    print("Gate.io:", provider_counts["Gate.io"])
     print("Unsupported:", len(unsupported))
-    print("Temporary errors:", len(errors))
     print("Alerts:", len(alerts))
+    print("Errors:", len(errors))
+
+    if okx_error:
+        print("OKX instrument-list error:", okx_error)
+
+    if gate_error:
+        print("Gate.io instrument-list error:", gate_error)
 
     if errors:
         print("Some symbols could not be checked:")
