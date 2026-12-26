@@ -1,32 +1,75 @@
 
 import os
 import json
+import time
+import threading
 import urllib.request
 import urllib.parse
+import urllib.error
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 TABDEAL_API = "https://api1.tabdeal.org/r/fapi/v1/exchangeInfo"
-BINANCE_INFO = "https://fapi1.binance.com/fapi/v1/exchangeInfo"
-BINANCE_KLINES = "https://fapi1.binance.com/fapi/v1/klines"
+OKX_INSTRUMENTS = "https://www.okx.com/api/v5/public/instruments?instType=SWAP"
+OKX_CANDLES = "https://www.okx.com/api/v5/market/candles"
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 CHANNEL_ID = os.environ["CHANNEL_ID"]
 
 STATE_FILE = "rsi_state.json"
+
 RSI_PERIOD = 14
-RSI_INTERVAL = "1h"
-RSI_LIMIT = 101
+RSI_LIMIT = 100
 OVERBOUGHT = 70
 OVERSOLD = 30
 
+MAX_WORKERS = 2
+REQUEST_INTERVAL = 0.15
+
+_request_lock = threading.Lock()
+_next_request_time = 0.0
+
+
+def wait_for_request_slot():
+    global _next_request_time
+
+    with _request_lock:
+        now = time.monotonic()
+        wait = max(0, _next_request_time - now)
+
+        if wait:
+            time.sleep(wait)
+
+        _next_request_time = time.monotonic() + REQUEST_INTERVAL
+
 
 def get_json(url):
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "Mozilla/5.0"}
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.loads(response.read().decode("utf-8"))
+    for attempt in range(4):
+        wait_for_request_slot()
+
+        request = urllib.request.Request(
+            url,
+            headers={"User-Agent": "Mozilla/5.0"}
+        )
+
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.loads(response.read().decode("utf-8"))
+
+        except urllib.error.HTTPError as error:
+            if error.code == 429 or error.code >= 500:
+                if attempt < 3:
+                    delay = 2 ** (attempt + 1)
+                    print(
+                        "HTTP {}. Retrying in {} seconds: {}".format(
+                            error.code, delay, url
+                        )
+                    )
+                    time.sleep(delay)
+                    continue
+
+            raise
+
+    raise RuntimeError("Request failed after retries: " + url)
 
 
 def send_telegram(message):
@@ -58,20 +101,24 @@ def get_tabdeal_symbols():
     })
 
 
-def get_binance_symbols():
-    data = get_json(BINANCE_INFO)
+def get_okx_symbols():
+    data = get_json(OKX_INSTRUMENTS)
+
+    if data.get("code") != "0":
+        raise RuntimeError("OKX instruments error: " + str(data))
 
     return {
-        item["symbol"]
-        for item in data["symbols"]
-        if item.get("status") == "TRADING"
-        and item.get("quoteAsset") == "USDT"
+        item["instId"]
+        for item in data["data"]
+        if item.get("state") == "live"
+        and item.get("settleCcy") == "USDT"
+        and item.get("ctType") == "linear"
     }
 
 
 def calculate_rsi(closes):
     if len(closes) <= RSI_PERIOD:
-        raise ValueError("Not enough candles for RSI")
+        raise ValueError("Not enough closed candles for RSI")
 
     changes = [
         closes[i] - closes[i - 1]
@@ -100,20 +147,35 @@ def calculate_rsi(closes):
     return 100 - (100 / (1 + rs))
 
 
-def get_rsi(symbol):
-    url = (
-        BINANCE_KLINES
-        + "?symbol={}&interval={}&limit={}".format(
-            symbol, RSI_INTERVAL, RSI_LIMIT
-        )
-    )
+def get_rsi(inst_id):
+    params = urllib.parse.urlencode({
+        "instId": inst_id,
+        "bar": "1H",
+        "limit": str(RSI_LIMIT)
+    })
 
-    candles = get_json(url)
+    url = OKX_CANDLES + "?" + params
+    result = get_json(url)
 
-    # آخرین کندل هنوز بسته نشده؛ بنابراین حذف می‌شود.
-    closed_candles = candles[:-1]
+    if result.get("code") != "0":
+        raise RuntimeError("OKX candles error: " + str(result))
 
-    closes = [float(candle[4]) for candle in closed_candles]
+    candles = result.get("data", [])
+
+    # فقط کندل‌هایی که کاملاً بسته شده‌اند
+    closed_candles = [
+        candle for candle in candles
+        if len(candle) > 8 and candle[8] == "1"
+    ]
+
+    # OKX داده‌ها را از جدید به قدیم می‌دهد.
+    # برای محاسبه RSI باید ترتیب زمانی قدیمی به جدید باشد.
+    closed_candles.sort(key=lambda candle: int(candle[0]))
+
+    closes = [
+        float(candle[4])
+        for candle in closed_candles
+    ]
 
     return calculate_rsi(closes)
 
@@ -137,7 +199,8 @@ def split_message(text, limit=3500):
 
     for line in text.split("\n"):
         if len(current) + len(line) + 1 > limit:
-            parts.append(current)
+            if current.strip():
+                parts.append(current)
             current = ""
 
         current += line + "\n"
@@ -148,27 +211,35 @@ def split_message(text, limit=3500):
     return parts
 
 
-def check_symbol(tabdeal_symbol, binance_symbols):
-    binance_symbol = tabdeal_symbol.replace("_", "")
+def check_symbol(tabdeal_symbol, okx_symbols):
+    parts = tabdeal_symbol.split("_")
 
-    if binance_symbol not in binance_symbols:
+    if len(parts) != 2 or parts[1] != "USDT":
+        return tabdeal_symbol, None, "unsupported"
+
+    base = parts[0]
+    inst_id = base + "-USDT-SWAP"
+
+    if inst_id not in okx_symbols:
         return tabdeal_symbol, None, "unsupported"
 
     try:
-        rsi = get_rsi(binance_symbol)
+        rsi = get_rsi(inst_id)
         return tabdeal_symbol, rsi, None
+
     except Exception as error:
         return tabdeal_symbol, None, str(error)
 
 
 def main():
     tabdeal_symbols = get_tabdeal_symbols()
-    binance_symbols = get_binance_symbols()
+    okx_symbols = get_okx_symbols()
 
     if not tabdeal_symbols:
         raise RuntimeError("No Tabdeal symbols received")
 
     state = load_state()
+
     previous_zones = state.get("zones", {})
     previous_unsupported = set(state.get("unsupported", []))
 
@@ -177,10 +248,12 @@ def main():
     alerts = []
     errors = []
 
-    with ThreadPoolExecutor(max_workers=5) as executor:
+    success_count = 0
+
+    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         futures = [
             executor.submit(
-                check_symbol, symbol, binance_symbols
+                check_symbol, symbol, okx_symbols
             )
             for symbol in tabdeal_symbols
         ]
@@ -195,6 +268,8 @@ def main():
             if error:
                 errors.append("{}: {}".format(symbol, error))
                 continue
+
+            success_count += 1
 
             if rsi >= OVERBOUGHT:
                 zone = "overbought"
@@ -232,6 +307,7 @@ def main():
 
     if alerts:
         message = "📊 هشدار RSI بازارهای اهرم حرفه‌ای تبدیل\n"
+        message += "📡 منبع داده: OKX Futures\n"
         message += "⏱ تایم‌فریم: 1H | دوره RSI: 14\n\n"
         message += "\n".join(sorted(alerts))
 
@@ -240,30 +316,33 @@ def main():
 
     if set(unsupported) != previous_unsupported:
         message = (
-            "📋 گزارش پشتیبانی نمادها در Binance Futures\n\n"
+            "📋 گزارش پشتیبانی نمادها در OKX Futures\n\n"
             "تعداد بازارهای تبدیل: {}\n"
-            "قابل بررسی در بایننس: {}\n"
-            "غیرقابل بررسی در بایننس: {}\n\n"
+            "دریافت موفق RSI: {}\n"
+            "غیرقابل پشتیبانی در OKX: {}\n"
         ).format(
             len(tabdeal_symbols),
-            len(tabdeal_symbols) - len(unsupported),
+            success_count,
             len(unsupported)
         )
 
         if unsupported:
-            message += "نمادهای پشتیبانی‌نشده:\n"
+            message += "\nنمادهای پشتیبانی‌نشده:\n"
             message += "\n".join(unsupported)
 
         for part in split_message(message):
             send_telegram(part)
 
+    # خطاهای موقت در گزارش اجرا ثبت می‌شوند،
+    # اما وضعیت قبلی RSI این نمادها حفظ می‌شود.
     save_state(state)
 
     print("RSI monitoring completed.")
     print("Total Tabdeal symbols:", len(tabdeal_symbols))
+    print("Successful RSI checks:", success_count)
     print("Unsupported:", len(unsupported))
+    print("Temporary errors:", len(errors))
     print("Alerts:", len(alerts))
-    print("Errors:", len(errors))
 
     if errors:
         print("Some symbols could not be checked:")
