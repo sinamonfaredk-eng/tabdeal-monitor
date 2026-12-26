@@ -6,8 +6,8 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 TABDEAL_API = "https://api1.tabdeal.org/r/fapi/v1/exchangeInfo"
-BINANCE_INFO = "https://fapi.binance.com/fapi/v1/exchangeInfo"
-BINANCE_KLINES = "https://fapi.binance.com/fapi/v1/klines"
+BINANCE_INFO = "https://fapi1.binance.com/fapi/v1/exchangeInfo"
+BINANCE_KLINES = "https://fapi1.binance.com/fapi/v1/klines"
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 CHANNEL_ID = os.environ["CHANNEL_ID"]
