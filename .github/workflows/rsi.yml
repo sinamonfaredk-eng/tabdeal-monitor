@@ -9,11 +9,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Compare Tabdeal and OKX markets
+      - name: Test OKX candles for matched markets
         run: |
           python - <<'PY'
           import json
           import urllib.request
+          import urllib.parse
+          from concurrent.futures import ThreadPoolExecutor, as_completed
 
           def get_json(url):
               req = urllib.request.Request(
@@ -23,7 +25,6 @@ jobs:
               with urllib.request.urlopen(req, timeout=30) as response:
                   return json.loads(response.read().decode("utf-8"))
 
-          # دریافت بازارهای فعال تبدیل
           tabdeal = get_json(
               "https://api1.tabdeal.org/r/fapi/v1/exchangeInfo"
           )
@@ -34,13 +35,12 @@ jobs:
               if item.get("status") == "TRADING"
           })
 
-          # دریافت قراردادهای دائمی خطی USDT در OKX
           okx = get_json(
               "https://www.okx.com/api/v5/public/instruments?instType=SWAP"
           )
 
           if okx.get("code") != "0":
-              raise RuntimeError("OKX API error: " + str(okx))
+              raise RuntimeError("OKX instrument error: " + str(okx))
 
           okx_symbols = {
               item["instId"]
@@ -51,35 +51,83 @@ jobs:
           }
 
           matched = []
-          unmatched = []
 
           for symbol in tabdeal_symbols:
               parts = symbol.split("_")
 
               if len(parts) != 2 or parts[1] != "USDT":
-                  unmatched.append(symbol)
                   continue
 
-              okx_symbol = parts[0] + "-USDT-SWAP"
+              inst_id = parts[0] + "-USDT-SWAP"
 
-              if okx_symbol in okx_symbols:
-                  matched.append((symbol, okx_symbol))
-              else:
-                  unmatched.append(symbol)
+              if inst_id in okx_symbols:
+                  matched.append((symbol, inst_id))
 
-          print("========== MARKET COMPARISON ==========")
-          print("Tabdeal active markets:", len(tabdeal_symbols))
-          print("OKX linear USDT swaps:", len(okx_symbols))
+          def test_candles(item):
+              tabdeal_symbol, inst_id = item
+
+              params = urllib.parse.urlencode({
+                  "instId": inst_id,
+                  "bar": "1H",
+                  "limit": "100"
+              })
+
+              url = "https://www.okx.com/api/v5/market/candles?" + params
+
+              try:
+                  result = get_json(url)
+
+                  if result.get("code") != "0":
+                      raise RuntimeError(str(result))
+
+                  candles = result.get("data", [])
+                  closed = [
+                      candle for candle in candles
+                      if candle[8] == "1"
+                  ]
+
+                  if len(closed) < 15:
+                      raise RuntimeError(
+                          "Not enough closed candles: {}".format(len(closed))
+                      )
+
+                  return tabdeal_symbol, len(closed), None
+
+              except Exception as error:
+                  return tabdeal_symbol, 0, str(error)
+
+          success = []
+          failed = []
+
+          with ThreadPoolExecutor(max_workers=5) as executor:
+              futures = [
+                  executor.submit(test_candles, item)
+                  for item in matched
+              ]
+
+              for future in as_completed(futures):
+                  symbol, count, error = future.result()
+
+                  if error:
+                      failed.append((symbol, error))
+                  else:
+                      success.append((symbol, count))
+
+          print("========== CANDLE TEST ==========")
           print("Matched markets:", len(matched))
-          print("Unmatched markets:", len(unmatched))
+          print("Successful candle requests:", len(success))
+          print("Failed candle requests:", len(failed))
 
-          print("\n========== MATCHED ==========")
-          for tabdeal_symbol, okx_symbol in sorted(matched):
-              print(tabdeal_symbol, "->", okx_symbol)
+          print("\n========== SUCCESSFUL ==========")
+          for symbol, count in sorted(success):
+              print(symbol, "| Closed candles:", count)
 
-          print("\n========== UNMATCHED ==========")
-          for symbol in unmatched:
-              print(symbol)
+          print("\n========== FAILED ==========")
+          for symbol, error in sorted(failed):
+              print(symbol, "|", error)
 
           print("\n========== TEST COMPLETED ==========")
+
+          if not success:
+              raise RuntimeError("No market returned usable candles")
           PY
