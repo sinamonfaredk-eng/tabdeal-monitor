@@ -1,133 +1,43 @@
-
 name: Tabdeal RSI Alerts
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tabdeal-rsi-monitor
+  cancel-in-progress: false
 
 jobs:
-  test:
+  rsi:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Test OKX candles for matched markets
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Run RSI monitor
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
+        run: python rsi_monitor.py
+
+      - name: Save RSI state
         run: |
-          python - <<'PY'
-          import json
-          import urllib.request
-          import urllib.parse
-          from concurrent.futures import ThreadPoolExecutor, as_completed
-
-          def get_json(url):
-              req = urllib.request.Request(
-                  url,
-                  headers={"User-Agent": "Mozilla/5.0"}
-              )
-              with urllib.request.urlopen(req, timeout=30) as response:
-                  return json.loads(response.read().decode("utf-8"))
-
-          tabdeal = get_json(
-              "https://api1.tabdeal.org/r/fapi/v1/exchangeInfo"
-          )
-
-          tabdeal_symbols = sorted({
-              item["symbol"]
-              for item in tabdeal["symbols"]
-              if item.get("status") == "TRADING"
-          })
-
-          okx = get_json(
-              "https://www.okx.com/api/v5/public/instruments?instType=SWAP"
-          )
-
-          if okx.get("code") != "0":
-              raise RuntimeError("OKX instrument error: " + str(okx))
-
-          okx_symbols = {
-              item["instId"]
-              for item in okx["data"]
-              if item.get("state") == "live"
-              and item.get("settleCcy") == "USDT"
-              and item.get("ctType") == "linear"
-          }
-
-          matched = []
-
-          for symbol in tabdeal_symbols:
-              parts = symbol.split("_")
-
-              if len(parts) != 2 or parts[1] != "USDT":
-                  continue
-
-              inst_id = parts[0] + "-USDT-SWAP"
-
-              if inst_id in okx_symbols:
-                  matched.append((symbol, inst_id))
-
-          def test_candles(item):
-              tabdeal_symbol, inst_id = item
-
-              params = urllib.parse.urlencode({
-                  "instId": inst_id,
-                  "bar": "1H",
-                  "limit": "100"
-              })
-
-              url = "https://www.okx.com/api/v5/market/candles?" + params
-
-              try:
-                  result = get_json(url)
-
-                  if result.get("code") != "0":
-                      raise RuntimeError(str(result))
-
-                  candles = result.get("data", [])
-                  closed = [
-                      candle for candle in candles
-                      if candle[8] == "1"
-                  ]
-
-                  if len(closed) < 15:
-                      raise RuntimeError(
-                          "Not enough closed candles: {}".format(len(closed))
-                      )
-
-                  return tabdeal_symbol, len(closed), None
-
-              except Exception as error:
-                  return tabdeal_symbol, 0, str(error)
-
-          success = []
-          failed = []
-
-          with ThreadPoolExecutor(max_workers=5) as executor:
-              futures = [
-                  executor.submit(test_candles, item)
-                  for item in matched
-              ]
-
-              for future in as_completed(futures):
-                  symbol, count, error = future.result()
-
-                  if error:
-                      failed.append((symbol, error))
-                  else:
-                      success.append((symbol, count))
-
-          print("========== CANDLE TEST ==========")
-          print("Matched markets:", len(matched))
-          print("Successful candle requests:", len(success))
-          print("Failed candle requests:", len(failed))
-
-          print("\n========== SUCCESSFUL ==========")
-          for symbol, count in sorted(success):
-              print(symbol, "| Closed candles:", count)
-
-          print("\n========== FAILED ==========")
-          for symbol, error in sorted(failed):
-              print(symbol, "|", error)
-
-          print("\n========== TEST COMPLETED ==========")
-
-          if not success:
-              raise RuntimeError("No market returned usable candles")
-          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add rsi_state.json
+          git diff --cached --quiet || git commit -m "Update RSI state"
+          git push
