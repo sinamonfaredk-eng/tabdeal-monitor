@@ -9,32 +9,77 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Test OKX API
+      - name: Compare Tabdeal and OKX markets
         run: |
           python - <<'PY'
           import json
           import urllib.request
 
-          url = "https://www.okx.com/api/v5/market/candles?instId=BTC-USDT-SWAP&bar=1H&limit=20"
+          def get_json(url):
+              req = urllib.request.Request(
+                  url,
+                  headers={"User-Agent": "Mozilla/5.0"}
+              )
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  return json.loads(response.read().decode("utf-8"))
 
-          request = urllib.request.Request(
-              url,
-              headers={"User-Agent": "Mozilla/5.0"}
+          # دریافت بازارهای فعال تبدیل
+          tabdeal = get_json(
+              "https://api1.tabdeal.org/r/fapi/v1/exchangeInfo"
           )
 
-          with urllib.request.urlopen(request, timeout=30) as response:
-              data = json.loads(response.read().decode("utf-8"))
+          tabdeal_symbols = sorted({
+              item["symbol"]
+              for item in tabdeal["symbols"]
+              if item.get("status") == "TRADING"
+          })
 
-          if data.get("code") != "0":
-              raise RuntimeError(str(data))
+          # دریافت قراردادهای دائمی خطی USDT در OKX
+          okx = get_json(
+              "https://www.okx.com/api/v5/public/instruments?instType=SWAP"
+          )
 
-          candles = data.get("data", [])
+          if okx.get("code") != "0":
+              raise RuntimeError("OKX API error: " + str(okx))
 
-          if len(candles) < 15:
-              raise RuntimeError("Not enough candles")
+          okx_symbols = {
+              item["instId"]
+              for item in okx["data"]
+              if item.get("state") == "live"
+              and item.get("settleCcy") == "USDT"
+              and item.get("ctType") == "linear"
+          }
 
-          print("OKX CONNECTION SUCCESSFUL")
-          print("Candles received:", len(candles))
-          print("Latest close:", candles[0][4])
-          print("Latest candle closed:", candles[0][8])
+          matched = []
+          unmatched = []
+
+          for symbol in tabdeal_symbols:
+              parts = symbol.split("_")
+
+              if len(parts) != 2 or parts[1] != "USDT":
+                  unmatched.append(symbol)
+                  continue
+
+              okx_symbol = parts[0] + "-USDT-SWAP"
+
+              if okx_symbol in okx_symbols:
+                  matched.append((symbol, okx_symbol))
+              else:
+                  unmatched.append(symbol)
+
+          print("========== MARKET COMPARISON ==========")
+          print("Tabdeal active markets:", len(tabdeal_symbols))
+          print("OKX linear USDT swaps:", len(okx_symbols))
+          print("Matched markets:", len(matched))
+          print("Unmatched markets:", len(unmatched))
+
+          print("\n========== MATCHED ==========")
+          for tabdeal_symbol, okx_symbol in sorted(matched):
+              print(tabdeal_symbol, "->", okx_symbol)
+
+          print("\n========== UNMATCHED ==========")
+          for symbol in unmatched:
+              print(symbol)
+
+          print("\n========== TEST COMPLETED ==========")
           PY
