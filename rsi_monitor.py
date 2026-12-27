@@ -21,7 +21,7 @@ CANDLE_LIMIT = 100
 OVERBOUGHT = 70
 OVERSOLD = 30
 
-MAX_WORKERS = 2
+MAX_WORKERS = 8
 REQUEST_INTERVAL = 0.20
 MAX_RETRIES = 4
 
@@ -80,6 +80,7 @@ def send_telegram(message):
     }).encode("utf-8")
 
     request = urllib.request.Request(url, data=data)
+
     with urllib.request.urlopen(request, timeout=30) as response:
         result = json.loads(response.read().decode("utf-8"))
 
@@ -108,6 +109,7 @@ def get_okx_symbols():
         "/api/v5/public/instruments",
         {"instType": "SWAP"}
     )
+
     data = get_json(url)
 
     if data.get("code") != "0":
@@ -139,7 +141,7 @@ def get_gate_symbols():
 
 def calculate_rsi(closes):
     if len(closes) <= RSI_PERIOD:
-        raise ValueError("Not enough closed candles for RSI")
+        raise ValueError("Not enough candles for RSI")
 
     changes = [
         closes[i] - closes[i - 1]
@@ -168,6 +170,7 @@ def calculate_rsi(closes):
     return 100.0 - (100.0 / (1.0 + rs))
 
 
+# دریافت کندل‌های OKX شامل کندل باز
 def get_okx_closes(inst_id):
     url = build_url(
         OKX_BASE,
@@ -185,21 +188,38 @@ def get_okx_closes(inst_id):
         raise RuntimeError("OKX candle error: {}".format(result))
 
     candles = result.get("data", [])
+    now_ms = int(time.time() * 1000)
 
-    closed = [
-        candle for candle in candles
-        if len(candle) >= 9 and candle[8] == "1"
+    valid = {}
+
+    for candle in candles:
+        if len(candle) < 5:
+            continue
+
+        timestamp = int(candle[0])
+
+        if timestamp > now_ms:
+            continue
+
+        # کندل‌های بسته و کندل یک‌ساعته در حال تشکیل
+        if len(candle) >= 9:
+            if candle[8] not in ("0", "1"):
+                continue
+
+        valid[timestamp] = float(candle[4])
+
+    closes = [
+        valid[timestamp]
+        for timestamp in sorted(valid)
     ]
 
-    closed.sort(key=lambda candle: int(candle[0]))
-    closes = [float(candle[4]) for candle in closed]
-
     if len(closes) < RSI_PERIOD + 1:
-        raise ValueError("Not enough closed OKX candles")
+        raise ValueError("Not enough OKX candles")
 
     return closes
 
 
+# دریافت کندل‌های Gate.io شامل کندل باز
 def get_gate_closes(contract):
     url = build_url(
         GATE_BASE,
@@ -218,17 +238,27 @@ def get_gate_closes(contract):
 
     now = int(time.time())
 
-    closed = [
-        candle for candle in candles
-        if int(candle["t"]) + 3600 <= now
-        and candle.get("c") is not None
+    valid = {}
+
+    for candle in candles:
+        timestamp = int(candle["t"])
+
+        if timestamp > now:
+            continue
+
+        if candle.get("c") is None:
+            continue
+
+        # کندل باز نیز در محاسبه وارد می‌شود
+        valid[timestamp] = float(candle["c"])
+
+    closes = [
+        valid[timestamp]
+        for timestamp in sorted(valid)
     ]
 
-    closed.sort(key=lambda candle: int(candle["t"]))
-    closes = [float(candle["c"]) for candle in closed]
-
     if len(closes) < RSI_PERIOD + 1:
-        raise ValueError("Not enough closed Gate.io candles")
+        raise ValueError("Not enough Gate.io candles")
 
     return closes
 
@@ -261,6 +291,7 @@ def check_symbol(tabdeal_symbol, okx_symbols, gate_symbols):
                 closes = get_gate_closes(market_id)
 
             rsi = calculate_rsi(closes)
+
             return tabdeal_symbol, rsi, provider, None
 
         except Exception as error:
@@ -425,14 +456,14 @@ def main():
     if alerts:
         message = (
             "📊 هشدار RSI بازارهای اهرم حرفه‌ای تبدیل\n"
-            "⏱ تایم‌فریم: 1H | دوره RSI: 14\n\n"
+            "⏱ تایم‌فریم: 1H | دوره RSI: 14\n"
+            "⚡ محاسبه: زنده با کندل در حال تشکیل\n\n"
             + "\n".join(sorted(alerts))
         )
 
         for part in split_message(message):
             send_telegram(part)
 
-    # خطاهای موقت نباید باعث ثبت اشتباه نماد به‌عنوان بدون پوشش شوند.
     if not errors:
         state["unsupported"] = unsupported
 
