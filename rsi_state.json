@@ -1,7 +1,7 @@
 {
   "zones": {
     "AAPL_USDT": "neutral",
-    "AAVE_USDT": "neutral",
+    "AAVE_USDT": "overbought",
     "ADA_USDT": "neutral",
     "AERO_USDT": "neutral",
     "AEVO_USDT": "overbought",
@@ -85,7 +85,7 @@
     "SHIB_USDT": "neutral",
     "SKHYNIX_USDT": "neutral",
     "SOL_USDT": "neutral",
-    "STRK_USDT": "oversold",
+    "STRK_USDT": "neutral",
     "STX_USDT": "neutral",
     "SUI_USDT": "neutral",
     "S_USDT": "neutral",
@@ -112,7 +112,7 @@
     "CAKE_USDT": "neutral",
     "CLANKER_USDT": "neutral",
     "DRIFT_USDT": "neutral",
-    "HEMI_USDT": "neutral",
+    "HEMI_USDT": "overbought",
     "JASMY_USDT": "neutral",
     "KAS_USDT": "neutral",
     "LUNC_USDT": "neutral",
