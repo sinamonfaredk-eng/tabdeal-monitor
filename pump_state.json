@@ -32,7 +32,7 @@
     },
     "AIO_USDT": {
       "15": false,
-      "30": false,
+      "30": true,
       "5": false
     },
     "ALGO_USDT": {
@@ -271,9 +271,9 @@
       "5": false
     },
     "HOME_USDT": {
-      "15": false,
+      "15": true,
       "30": false,
-      "5": false
+      "5": true
     },
     "HYPE_USDT": {
       "15": false,
