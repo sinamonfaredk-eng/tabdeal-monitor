@@ -1,0 +1,624 @@
+{
+  "alerts": {
+    "AAPL_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "AAVE_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ADA_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "AERO_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "AEVO_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "AIN_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "AIO_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ALGO_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ALLO_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "AMZN_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ANTHROPIC_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "APT_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ARB_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ARIA_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ASTER_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ATOM_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "AVAX_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "AVNT_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "BCH_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "BMT_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "BNB_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "BOME_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "BONK_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "BTC_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "CAKE_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "CC_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "CHIP_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "CLANKER_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "CRV_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "DASH_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "DOGE_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "DOT_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "DRAM_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "DRIFT_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "DYDX_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "EIGEN_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ENA_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ETC_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ETHFI_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ETH_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "FARTCOIN_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "FET_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "FIL_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "FLOKI_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "GALA_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "GIGGLE_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "GMX_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "GOOGL_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "GRAM_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "GRASS_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "GRT_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "HBAR_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "HEMI_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "HMSTR_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "HOME_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "HYPE_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ICP_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "IMX_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "INJ_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "JASMY_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "JTO_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "JUP_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "KAITO_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "KAS_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "LAB_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "LDO_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "LINK_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "LTC_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "LUNC_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "MEGA_USDT": {
+      "15": true,
+      "30": false,
+      "5": false
+    },
+    "MERL_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "MET_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "MORPHO_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "MU_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "NEAR_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "NOT_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "NVDA_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ONDO_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "OP_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ORDER_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ORDI_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "PAXG_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "PENDLE_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "PENGU_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "PEPE_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "POL_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "PROM_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "PUMP_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "PYTH_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "QNT_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "Q_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "RENDER_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "RSR_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "RUNE_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "SAMSUNG_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "SAND_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "SEI_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "SHIB_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "SKHYNIX_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "SOL_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "STRK_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "STX_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "SUI_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "S_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "TAO_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "TIA_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "TRX_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "TSLA_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "TUT_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "UAI_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "UNI_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "USELESS_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "VIRTUAL_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "VVV_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "WIF_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "WLD_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "WLFI_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "XAUT_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "XLM_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "XMR_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "XPL_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "XRP_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ZEC_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    },
+    "ZRO_USDT": {
+      "15": false,
+      "30": false,
+      "5": false
+    }
+  }
+}
