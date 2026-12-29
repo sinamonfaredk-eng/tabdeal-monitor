@@ -33,7 +33,7 @@
     "AIO_USDT": {
       "15": false,
       "30": false,
-      "5": true
+      "5": false
     },
     "ALGO_USDT": {
       "15": false,
