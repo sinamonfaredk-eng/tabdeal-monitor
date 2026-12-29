@@ -1,7 +1,7 @@
 {
   "zones": {
     "AAPL_USDT": "neutral",
-    "AAVE_USDT": "neutral",
+    "AAVE_USDT": "oversold",
     "ADA_USDT": "neutral",
     "AERO_USDT": "neutral",
     "AEVO_USDT": "neutral",
@@ -103,7 +103,7 @@
     "XLM_USDT": "neutral",
     "XPL_USDT": "neutral",
     "XRP_USDT": "neutral",
-    "ZEC_USDT": "neutral",
+    "ZEC_USDT": "overbought",
     "ZRO_USDT": "neutral",
     "AIN_USDT": "neutral",
     "AIO_USDT": "overbought",
