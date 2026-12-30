@@ -31,7 +31,7 @@
       "5": false
     },
     "AIO_USDT": {
-      "15": false,
+      "15": true,
       "30": false,
       "5": false
     },
@@ -66,7 +66,7 @@
       "5": false
     },
     "ARIA_USDT": {
-      "15": true,
+      "15": false,
       "30": false,
       "5": false
     },
