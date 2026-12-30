@@ -31,14 +31,14 @@
       "5": false
     },
     "AIO_USDT": {
-      "15": false,
-      "30": false,
-      "5": false
+      "15": true,
+      "30": true,
+      "5": true
     },
     "ALGO_USDT": {
       "15": false,
       "30": false,
-      "5": true
+      "5": false
     },
     "ALLO_USDT": {
       "15": false,
@@ -271,7 +271,7 @@
       "5": false
     },
     "HOME_USDT": {
-      "15": false,
+      "15": true,
       "30": false,
       "5": false
     },
