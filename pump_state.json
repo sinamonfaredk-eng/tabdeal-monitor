@@ -503,7 +503,7 @@
     "STRK_USDT": {
       "15": false,
       "30": false,
-      "5": false
+      "5": true
     },
     "STX_USDT": {
       "15": false,
