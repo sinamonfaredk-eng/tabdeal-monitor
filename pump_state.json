@@ -88,7 +88,7 @@
     "AVNT_USDT": {
       "15": false,
       "30": false,
-      "5": false
+      "5": true
     },
     "BCH_USDT": {
       "15": false,
