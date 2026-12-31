@@ -501,7 +501,7 @@
       "5": false
     },
     "STRK_USDT": {
-      "15": true,
+      "15": false,
       "30": false,
       "5": false
     },
